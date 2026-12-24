@@ -47,6 +47,9 @@ a release's files from the two builds with Kiln's own `tools/release.sh`
 (see its header); `scripts/legal-info.py` makes the licences file and the
 source archives from OE's archiver (`kas/legal-info.yml`).
 
+A release from one Kiln commit, tested and staged by one command:
+`docs/releases.md`.
+
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE), the same as Kiln OS. Upstream
