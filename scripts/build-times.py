@@ -79,7 +79,7 @@ def parse_runs(text):
         if not m:
             continue
         date, rc, wall, rest = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
-        rest = rest.split(" | apparent:")[0]
+        rest = re.split(r" \| (?:apparent|disk):", rest)[0]
         kv = dict(re.findall(r"\b(tasks|bb|busy|bench)=(\S+)", rest))
         args = re.sub(r"\b(tasks|bb|busy|bench)=\S+\s*", "", rest).strip()
         kind = args.split(" ", 1)[0] if args else "-"

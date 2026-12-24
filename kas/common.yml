@@ -52,12 +52,12 @@ repos:
 
 local_conf_header:
   10-tower: |
-    # The build machine (16 threads, shared with other builds): a cap of 12,
-    # and no new task while the load average is above 1.0 per CPU (16): it
-    # has no /proc/pressure, so BB_PRESSURE_MAX_* can't be used
+    # The build machine (16 threads, shared with other work): a cap of 12.
+    # The CPU limit is the container's (--cpus, scripts/tower-build.sh), not
+    # BB_LOADFACTOR_MAX: the load average counts the build's own waiting
+    # tasks, so that setting held bitbake back for 45 to 65 % of a build
     BB_NUMBER_THREADS = "12"
     PARALLEL_MAKE = "-j 12"
-    BB_LOADFACTOR_MAX = "1.0"
     DL_DIR = "/scratch/downloads"
     SSTATE_DIR = "/scratch/sstate"
     TMPDIR = "/scratch/tmp/${DISTRO}"

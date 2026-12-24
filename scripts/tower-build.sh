@@ -190,6 +190,8 @@ PROGPID=$!
 # bwrap sandboxes, which need user namespaces; Docker's default seccomp and
 # AppArmor profiles refuse them. This opt-out, never --privileged
 SEC=()
+# At most this many CPUs' time for the build; the other 4 stay free
+CPUS=12
 [ "$NAME" = kiln-yocto-qemu ] && SEC=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined)
 # kas/local/tower.yml (the build machine's kiln-os) after the first kas file
 KARGS=() first=1
@@ -197,15 +199,15 @@ for a in "$@"; do
 	if [ -n "$first" ]; then case $a in *' '*) ;; *.yml|*.yml:*) a=${a%%:*}:kas/local/tower.yml${a#"${a%%:*}"}; first= ;; esac; fi
 	KARGS+=("$a")
 done
-docker run --rm --name "$NAME" --user root --network "$NET" "${SEC[@]}" \
+docker run --rm --cpus="$CPUS" --name "$NAME" --user root --network "$NET" "${SEC[@]}" \
 	-e USER_ID=1000 -e GROUP_ID=100 -e KAS_WORK_DIR=/scratch/work -e KAS_BUILD_DIR=/scratch/work/build \
 	-v "$ROOT:/scratch" -v "$ROOT/src:/repo:ro" -v "$SM" -w /repo \
 	--entrypoint nice "$IMG" -n 19 ionice -c3 /container-entrypoint "${KARGS[@]}"
 rc=$?
 kill "$PROGPID" 2>/dev/null; wait "$PROGPID" 2>/dev/null
 end=$(date +%s)
-du=$(cd "$ROOT" && du -sh --apparent-size tmp sstate downloads hashserv work 2>/dev/null | tr '\t\n' '= ')
-duz=$(cd "$ROOT" && du -sh tmp sstate downloads hashserv work 2>/dev/null | tr '\t\n' '= ')
+# the pool's use, not du of the folders: that walk took minutes after every job
+disk=$(df -h --output=used,avail "$ROOT" 2>/dev/null | awk 'NR == 2 { print "used=" $1 " free=" $2 }')
 # bitbake's own summaries (BB_CONSOLELOG, TMPDIR/log/cooker/MACHINE/*.log)
 # of the runs this job made
 tasks=$(find "$ROOT/tmp" -maxdepth 6 -path '*/log/cooker/*' -type f -name '*.log' -newer "$MARK" 2>/dev/null |
@@ -229,7 +231,7 @@ ps_=$(sed -n 's/.*"setscene": \([a-z]*\).*/\1/p' "$PROG/build.json" 2>/dev/null)
 progress_write end "${pd:-0}" "${pt:-0}" "${ps_:-false}" "$rc"
 busy1=$(tower_busy)
 busy="busy=$busy0"; [ "$busy1" = "$busy0" ] || busy="busy=$busy0>$busy1"
-echo "$(date -Is) END rc=$rc wall=$((end - start))s $tasks $busy$B $* | apparent: $du | on disk: $duz" >> "$ROOT/runs.log"
+echo "$(date -Is) END rc=$rc wall=$((end - start))s $tasks $busy$B $* | disk: $disk" >> "$ROOT/runs.log"
 tail -1 "$ROOT/runs.log"
 exit $rc
 EOF
