@@ -1,9 +1,9 @@
 SUMMARY = "Moonraker API server with Kiln OS's patches and components"
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=db95b6e40dc7d26d8308b6b7375637b6"
-MOONRAKER_COMMIT = "73e8d797660c157ba5740820bef4238c5537e731"
-MOONRAKER_DESCRIBE = "v0.11.0-11-g73e8d7976"
-PV = "0.11.0+git11"
+MOONRAKER_COMMIT = "a07e982a14f77f0bedc15d991df6494abdcf191d"
+MOONRAKER_DESCRIBE = "v0.11.0-19-ga07e982a1"
+PV = "0.11.0+git19"
 SRC_URI = "git://github.com/Arksine/moonraker.git;protocol=https;nobranch=1 \
            file://moonraker/;subdir=kiln"
 SRCREV = "${MOONRAKER_COMMIT}"
