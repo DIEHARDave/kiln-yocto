@@ -75,7 +75,7 @@ local_conf_header:
   release: |
     KILN_VERSION = "$V"
 KASEOF
-	git add "$KAS"
+	[ -n "$TRIAL" ] || git add "$KAS"
 fi
 grep -q "commit: $COMMIT" "$KAS" && grep -q "KILN_VERSION = \"$V\"" "$KAS" || { echo "release: $KAS is not $V at $COMMIT" >&2; exit 1; }
 if [ "$FROM" = gate ]; then

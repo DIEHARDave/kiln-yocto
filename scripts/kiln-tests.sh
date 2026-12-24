@@ -17,15 +17,16 @@ case $PHASE in gate|images) ;; *) die "gate or images, not $PHASE" ;; esac
 [ -n "${KILN_TESTS_REAPED:-}" ] || KILN_TESTS_REAPED=1 exec python3 -I "$SCRIPTS/reaper.py" bash "$0" "$@"
 rm -rf "$LOGD"; mkdir -p "$LOGD"
 trap 'r_=$?; [ -f "$LOGD/done" ] || echo "$r_" > "$LOGD/done"' EXIT
-for t in bwrap hexdump setpriv patch curl ssh nginx:- unsquashfs qemu-mipsel-static qemu-aarch64-static; do
-	case $t in *:-) continue ;; esac
+for t in bwrap hexdump setpriv patch curl ssh unshare unsquashfs qemu-mipsel-static qemu-aarch64-static; do
 	command -v "$t" > /dev/null || die "no $t in this container (Kiln's tools/builder/Dockerfile)"
 done
 b=$(grep -l mipsel /proc/sys/fs/binfmt_misc/* 2>/dev/null | head -1)
 [ -n "$b" ] && grep -q '^flags:.*F' "$b" || die "no binfmt_misc qemu-mipsel entry with flag F (tools/builder/binfmt.sh)"
 # Some tests run as nobody: a folder that user can read and write
-export TMPDIR=$B/tmp/$PHASE
-mkdir -p "$TMPDIR"; chmod 0755 "$B" "$B/tmp"; chmod 1777 "$TMPDIR"
+# (a short name: Unix sockets allow about 100 characters, and Kiln shortens
+# some messages the tests read). One round at a time, so emptied here
+export TMPDIR=/work/t/$PHASE
+rm -rf "${TMPDIR:?}"; mkdir -p "$TMPDIR"; chmod 0755 "$B" /work/t; chmod 1777 "$TMPDIR"
 export PROGRESS=${PROGRESS:-$B/progress.json} ROUND=${ROUND:-$(basename "$B")} SCRIPTS PHASE
 SUMMARY=$LOGD/summary.txt
 : > "$SUMMARY"

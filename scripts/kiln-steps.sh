@@ -54,7 +54,11 @@ run_test() {	# TAG NAME CMD...
 	lim=$(( ${SECS[$n]:-450} * 4 )); [ "$lim" -ge 600 ] || lim=600
 	progress_all "$n"
 	s=$(date +%s)
-	(cd "$R" && timeout -k 30 "$lim" "$@") > "$LOGD/$n.log" 2>&1; w=$?
+	# Its own ptys: a test that hangs up a fake serial port frees that pty's
+	# number, and a test beside it could get it (they read each other's data)
+	(cd "$R" && timeout -k 30 "$lim" unshare -m sh -c '
+		mount -t devpts -o newinstance,ptmxmode=0666,mode=0620 devpts /dev/pts &&
+		mount --bind /dev/pts/ptmx /dev/ptmx && exec "$@"' sh "$@") > "$LOGD/$n.log" 2>&1; w=$?
 	s=$(( $(date +%s) - s ))
 	[ $w -eq 0 ] || st=FAIL
 	[ $w -ne 124 ] || echo "kiln-steps: stopped after $lim s" >> "$LOGD/$n.log"
@@ -81,7 +85,9 @@ job() {	# Kiln's options, only this phase's steps, the longest first
 	while [[ ${1:-} == --* ]]; do
 		case $1 in
 		--long) shift 2 ;;
-		--after) o+=("$1" "$2"); shift 2 ;;
+		--after)	# a step that isn't run now isn't waited for
+			case " ${STEP_NAMES[*]} " in *" $2 "*) o+=("$1" "$2") ;; esac
+			shift 2 ;;
 		*) o+=("$1"); shift ;;
 		esac
 	done
@@ -105,14 +111,20 @@ install_job() { run_test "$1" install tools/test_install.sh; }
 
 # Steps of our own, queued before the scheduler starts
 sched_end() {
-	local f p seen=" "
+	local f p seen=" " mcu=() o
 	if [ "$PHASE" = gate ]; then
 		# Each test of tools/tests.list once (the printers share most of them)
 		for p in $(python3 tools/check_printers.py --list); do
 			for f in $(sh tools/test_printer.sh --list "$p"); do
 				case $seen in *" $f "*) continue ;; esac
 				seen+="$f "
-				step "list-${f%.*}" sh tools/test_printer.sh --only "$f" "$p"
+				# These build in firmware/builds/: one after another
+				o=()
+				if grep -qE 'firmware/builds|build_mcu\.sh' "tools/$f"; then
+					[ ${#mcu[@]} -eq 0 ] || o=(--after "${mcu[-1]}")
+					mcu+=("list-${f%.*}")
+				fi
+				step "${o[@]}" "list-${f%.*}" sh tools/test_printer.sh --only "$f" "$p"
 			done
 		done
 	else
