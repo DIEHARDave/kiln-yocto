@@ -118,7 +118,7 @@ mkdir -p "$NB"
 command -v qemu-mipsel-static > /dev/null || command -v qemu-mipsel > /dev/null ||
 	{ [ -x "$NS/qemu-mipsel" ] && ln -s "$NS/qemu-mipsel" "$NB/qemu-mipsel"; }
 FONTS=$T/sysroots/x86_64/usr/share/kiln-fonts-noto
-case " $STEPS " in *" image "*|*" tool:"*)
+case " $STEPS " in *" image "*|*" tool:"*|*" kiln-list "*)
 	{ "$NS/python3-native/python3" -c 'from PIL import ImageFont, _imagingft' 2>/dev/null &&
 		[ -f "$FONTS/NotoSans-Regular.ttf" ]; } ||
 		die "no Pillow with FreeType or no Noto fonts in the native sysroot (bitbake build-sysroots -c build_native_sysroot)"
@@ -198,6 +198,18 @@ step root-password-images sh -c 'for t in buildroot/output/target buildroot/outp
 	[ -f "$t/usr/lib/ad5x/rootpw.sh" ] || { echo "$t: no usr/lib/ad5x/rootpw.sh"; exit 1; }
 	tools/test_root_password.sh --busybox "$t" || exit 1
 done'
+# kiln-list: Kiln's whole list, the steps that need the images, several at
+# once (scripts/kiln-steps.sh; from scripts/kiln-tests.sh)
+case " $STEPS " in *" kiln-list "*)
+	moonraker_tarball || die "can't make Moonraker's original tarball"
+	mkdir -p "$O/build/klipper-yocto"
+	cp -a "$O/target/usr/lib/klipper/klippy" "$O/build/klipper-yocto/klippy"
+	find "$O/build/klipper-yocto" -name __pycache__ -prune -exec rm -rf {} +
+	export PATH="$NB:$PATH"
+	PHASE=images SCRIPTS=$here_
+	. "$here_/kiln-steps.sh"
+	exit "$rc" ;;
+esac
 for w in $STEPS; do
 	case $w in
 	tool:*.py) step "$w" env PATH="$NB:$PATH" python3 "tools/${w#tool:}" ;;

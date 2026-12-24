@@ -86,7 +86,7 @@ wait_idle() {
 	while :; do
 		busy=$(builders_idle)
 		[ "$busy" = 0 ] && return 0
-		echo "Kiln builder busy ($busy autobuild processes), waiting 5 min"; sleep 300
+		echo "Kiln builder busy ($busy autobuild processes), waiting"; sleep 30
 	done
 }
 wait_idle
@@ -109,19 +109,7 @@ else
 fi
 ssh unraid "mkdir -p $ROOT/src/kas/local"
 scp -q "$KILN_TOWER_KAS" "unraid:$ROOT/src/$TOWER_KAS"
-if ! ssh unraid "git --git-dir=$MIRROR cat-file -e $KILN_COMMIT^{commit}" 2>/dev/null; then
-	git -C "$KILN_TREE" merge-base --is-ancestor "$KILN_COMMIT" "$KILN_REF" ||
-		{ echo "tower-build: $KILN_COMMIT is not on $KILN_REF of $KILN_TREE" >&2; exit 1; }
-	b=$(mktemp -d)/kiln.bundle
-	git -C "$KILN_TREE" bundle create "$b" "$KILN_REF" \
-		$(git -C "$KILN_TREE" tag --merged "$KILN_REF" | sed 's#^#refs/tags/#') 2>/dev/null
-	scp -q "$b" unraid:/mnt/scratch/kiln-yocto/kiln.bundle
-	rm -rf "$(dirname "$b")"
-	ssh unraid "set -e; [ -d $MIRROR ] || git init -q --bare $MIRROR
-		git --git-dir=$MIRROR fetch -q /mnt/scratch/kiln-yocto/kiln.bundle '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
-		rm /mnt/scratch/kiln-yocto/kiln.bundle; chown -R 1000:100 $MIRROR
-		git --git-dir=$MIRROR cat-file -e $KILN_COMMIT^{commit}"
-fi
+"$HERE/scripts/kiln-mirror.sh" "$KILN_TREE" "$KILN_REF" "$KILN_COMMIT"
 ssh unraid "docker ps -q -f name='^kiln-yocto-hashserv\$' | grep -q . && mkdir -p $SRCMIRROR" ||
 	{ echo "tower-build: the hash server (container kiln-yocto-hashserv) is not running" >&2; exit 1; }
 

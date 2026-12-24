@@ -1,0 +1,105 @@
+#!/bin/bash
+# One job of a release build, inside the kas container (scripts/release.sh
+# starts it through scripts/tower-build.sh):
+#   release-job.sh ad5x|neptune4max|neptune4max-test|stage|repro VERSION COMMIT STAGEDIR
+# Everything it prints goes to /scratch/work/release-VERSION/JOB.log too.
+# Exit 0 only when the job and all its checks passed.
+set -uo pipefail
+JOB=$1 V=$2 COMMIT=$3 STAGE=$4
+T=/scratch/tmp/kiln TR=/scratch/tmp/kiln-ad5x-recovery
+NS=$T/sysroots/x86_64/usr/bin
+W=/scratch/work/release-$V
+HERE=$(dirname "$(realpath "$0")")
+mkdir -p "$W"
+exec > >(tee "$W/$JOB.log") 2>&1
+SQ=$T/deploy/images/ad5x/kiln-image-ad5x-ad5x.rootfs.squashfs-lzo
+RQ=$TR/deploy/images/ad5x/ad5x-recovery/rootfs.squashfs
+NQ=$T/deploy/images/neptune4max/neptune4max-out/neptune4max-system.squashfs
+fail=0
+ok() { echo "  ok   $*"; }
+bad() { echo "  FAIL $*"; fail=1; }
+X=$(mktemp -d "${TMPDIR:-/tmp}/release-job.XXXXXX")
+trap 'chmod -R u+rwX "$X" 2>/dev/null; rm -rf "$X"' EXIT
+build() {	# LOG TARGET...
+	local l=$W/$1 t0; shift
+	t0=$(date +%s)
+	bitbake -k "$@" > "$l" 2>&1; local r=$?
+	echo "  bitbake $* rc=$r $(( $(date +%s) - t0 ))s"
+	grep -aE 'Tasks Summary|^ERROR|rootfs-smoke.*(PASS|FAIL)' "$l" | tail -20 | cut -c1-220 | sed 's/^/  /'
+	sed -n '/^Build Configuration/,/^$/p' "$l" > "$W/$JOB-build-config.txt"
+	[ $r = 0 ] || bad "bitbake $*"
+	return $r
+}
+image() {	# NAME SQUASHFS: its version and content
+	rm -rf "$X/i"
+	"$NS/unsquashfs" -q -d "$X/i" "$2" > /dev/null 2>&1
+	[ -f "$X/i/etc/kiln-version" ] || { bad "$1: can't unpack $2"; return; }
+	grep -qx "VERSION=$V" "$X/i/etc/kiln-version" && ok "$1 is $V, content ID $(cat "$X/i/etc/kiln-content-id" 2>/dev/null)" ||
+		bad "$1: $(tr '\n' ' ' < "$X/i/etc/kiln-version"), not $V"
+	! grep -rIqs -e yocto-trial -e 1.3-yocto "$X/i" || bad "$1 has trial strings"
+	echo "  $1: $(stat -L -c %s "$2") bytes $(sha256sum < "$2" | cut -d' ' -f1)"
+	chmod -R u+rwX "$X/i"
+}
+case $JOB in
+ad5x)
+	bitbake -c cleansstate klipper > "$W/$JOB-clean.log" 2>&1 || bad "cleansstate klipper"
+	build ad5x-bitbake.log kiln-image-ad5x mc:ad5x-recovery:ad5x-bootloader || exit 1
+	image main "$SQ"; cp "$X/i/etc/init.d/"S99ad5x-* "$X/" 2>/dev/null
+	for f in S99ad5x-booted S99ad5x-install-recovery S99ad5x-update-recovery; do
+		git -c safe.directory='*' -C /scratch/work/kiln-os show "$COMMIT:buildroot/package/flashforge-x2600/init.d/$f" 2>/dev/null |
+			cmp -s - "$X/$f" && ok "$f is the commit's" || bad "$f is not the commit's"
+	done
+	echo "  slot: $((104857600 - $(stat -L -c %s "$SQ"))) bytes left"
+	rm -rf "$X/i"; image recovery "$RQ" ;;
+neptune4max)
+	bitbake -c cleansstate klipper neptune4max-mcu-firmware > "$W/$JOB-clean.log" 2>&1 || bad "cleansstate klipper"
+	build n4m-bitbake.log kiln-neptune4max-emmc || exit 1
+	image neptune4max "$NQ" ;;
+neptune4max-test)
+	echo "  image $(sha256sum < "$NQ" | cut -d' ' -f1)"
+	bitbake -k qemu-system-native qemu-helper-native > "$W/$JOB-natives.log" 2>&1 || bad "QEMU's native recipes"
+	bitbake build-sysroots > "$W/$JOB-sysroots.log" 2>&1 || bad "build-sysroots"
+	# Kiln's vendor-free check with the stock reference (unsquashfs as
+	# rc-release.sh's: the owner can read the tree)
+	cp -as /scratch/work/kiln-os "$X/k"
+	mkdir -p "$X/k/firmware/ff-repo" "$X/k/firmware/stock-3.1.0" "$X/k/buildroot/output/host/bin"
+	ln -s /scratch/work/rc6-stock/ff-repo/stock5x "$X/k/firmware/ff-repo/stock5x"
+	ln -s /scratch/work/rc6-stock/stock-3.1.0/unpacked "$X/k/firmware/stock-3.1.0/unpacked"
+	cat > "$X/k/buildroot/output/host/bin/unsquashfs" <<WRAP
+#!/bin/sh
+d= prev=
+for a in "\$@"; do [ "\$prev" = -d ] && d=\$a; prev=\$a; done
+$NS/unsquashfs "\$@" || exit \$?
+[ -z "\$d" ] || chmod -R u+rX "\$d"
+WRAP
+	chmod 0755 "$X/k/buildroot/output/host/bin/unsquashfs"
+	if (cd "$X/k" && PATH=$NS/python3-native:$PATH bash tools/check_vendor_free.sh "$NQ") > "$W/$JOB-vendor-free.log" 2>&1; then
+		ok "vendor-free: $(tail -1 "$W/$JOB-vendor-free.log")"
+	else bad "vendor-free (work/release-$V/$JOB-vendor-free.log)"; fi
+	s=$(date +%s)
+	timeout -k 30 3000 bash "$HERE/qemu-image-test.sh" > "$W/$JOB-qemu.log" 2>&1 &&
+		ok "QEMU image test $(( $(date +%s) - s ))s" || bad "QEMU image test (work/release-$V/$JOB-qemu.log)"
+	tail -5 "$W/$JOB-qemu.log" | cut -c1-200 | sed 's/^/  /' ;;
+stage)
+	bitbake build-sysroots -c build_native_sysroot > "$W/$JOB-sysroots.log" 2>&1 || bad "build-sysroots"
+	{ echo "== AD5X (kas/ad5x.yml:kas/release-$V.yml)"; cat "$W/ad5x-build-config.txt"
+	  echo "== Neptune 4 Max (kas/neptune4max.yml:kas/release-$V.yml)"; cat "$W/neptune4max-build-config.txt"; } > "$W/build-config.txt" || bad "build configurations"
+	mkdir -p /scratch/staged
+	KILN_COMMIT=$COMMIT GITHUB_REPO=kilnos-labs/kiln-os BRANCH=master RUN=yocto-$V-$(date +%Y%m%d) \
+		LOGS=$STAGE.logs MANIFEST_LOGS=/mnt/scratch/kiln-yocto/${STAGE#/scratch/}.logs \
+		BUILD_CONFIG=$W/build-config.txt STOCK=/scratch/work/rc6-stock SOURCES_KILN_YOCTO=1 \
+		timeout -k 30 3600 bash "$HERE/rc-release.sh" "$V" "$STAGE" && ok "staged in $STAGE" || bad "rc-release.sh"
+	grep -vE '^ok ' "$STAGE.logs/legal-check.txt" | sed 's/^/  /' ;;
+repro)	# with kas/repro.yml: empty TMPDIRs at another path
+	rm -rf /scratch/tmp/repro /scratch/tmp/repro-recovery
+	bitbake -C compile linux-kiln-x2600 > "$W/$JOB-kernel.log" 2>&1 || bad "kernel"
+	build repro-bitbake.log kiln-image-ad5x mc:ad5x-recovery:ad5x-bootloader
+	for p in kiln/deploy/images/ad5x/xImage-ad5x-6.6 kiln/deploy/images/ad5x/kiln-image-ad5x-ad5x.rootfs.squashfs-lzo \
+		kiln-ad5x-recovery/deploy/images/ad5x/ad5x-recovery/rootfs.squashfs; do
+		q=${p/#kiln-ad5x-recovery/repro-recovery}; q=${q/#kiln\//repro/}
+		cmp -s "/scratch/tmp/$p" "/scratch/tmp/$q" && ok "identical: ${p##*/}" || bad "differs: ${p##*/}"
+	done ;;
+*)	echo "release-job: no job $JOB" >&2; exit 2 ;;
+esac
+echo "$JOB: $([ $fail = 0 ] && echo PASS || echo FAIL)"
+exit $fail
