@@ -92,7 +92,7 @@ say "$V at ${COMMIT:0:8}, round $ROUND${TRIAL:+, trial}, from $FROM"
 
 job() {	# JOB KASFILES
 	local s; s=$(date +%s)
-	"$HERE/scripts/tower-build.sh" shell "$2" -c "bash /repo/scripts/release-job.sh $1 $V $COMMIT /scratch/$STAGE" > "$OUT/$1.log" 2>&1
+	${TRACE:+env "PS4=+\t " bash -x} "$HERE/scripts/tower-build.sh" shell "$2" -c "bash /repo/scripts/release-job.sh $1 $V $COMMIT /scratch/$STAGE" > "$OUT/$1.log" 2>&1
 	local r=$?
 	took "$1" "$s"
 	grep -E '^  (ok|FAIL|bitbake|slot)|: (PASS|FAIL)$' "$OUT/$1.log"

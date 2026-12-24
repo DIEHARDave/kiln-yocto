@@ -33,9 +33,14 @@ build() {	# LOG TARGET...
 image() {	# NAME SQUASHFS: its version and content
 	rm -rf "$X/i"
 	"$NS/unsquashfs" -q -d "$X/i" "$2" > /dev/null 2>&1
-	[ -f "$X/i/etc/kiln-version" ] || { bad "$1: can't unpack $2"; return; }
+	[ -f "$X/i/etc/ad5x-release" ] || { bad "$1: can't unpack $2"; return; }
+	if [ "$1" = recovery ]; then	# it has no kiln-version
+		grep -qF " $V " "$X/i/etc/ad5x-release" && ok "$1 is $(cat "$X/i/etc/ad5x-release")" ||
+			bad "$1: $(cat "$X/i/etc/ad5x-release"), not $V"
+	else
 	grep -qx "VERSION=$V" "$X/i/etc/kiln-version" && ok "$1 is $V, content ID $(cat "$X/i/etc/kiln-content-id" 2>/dev/null)" ||
 		bad "$1: $(tr '\n' ' ' < "$X/i/etc/kiln-version"), not $V"
+	fi
 	! grep -rIqs -e yocto-trial -e 1.3-yocto "$X/i" || bad "$1 has trial strings"
 	echo "  $1: $(stat -L -c %s "$2") bytes $(sha256sum < "$2" | cut -d' ' -f1)"
 	chmod -R u+rwX "$X/i"
