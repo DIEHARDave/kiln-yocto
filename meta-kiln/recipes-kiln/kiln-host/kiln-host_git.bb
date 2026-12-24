@@ -4,7 +4,7 @@ docs/kiln-host.md) and /usr/bin/kiln-agent (used by S68ad5x-update-agent only \
 with /data/ad5x/kiln-agent.enable, docs/kiln-agent.md), built from their \
 public source with the pinned Rust nightly, as Kiln's Buildroot packages \
 kiln-host and kiln-agent build them."
-HOMEPAGE = "https://github.com/djvalic/kiln-host"
+HOMEPAGE = "https://github.com/kilnos-labs/kiln-host"
 
 # kiln-host: GPL-3.0; it ports parts of Jinja2 (BSD-3-Clause, rust/kiln-template)
 # and CPython (PSF-2.0, rust/kiln-py) (THIRD-PARTY.md). Linked in from crates.io
@@ -18,10 +18,10 @@ LICENSE = "GPL-3.0-only & BSD-3-Clause & PSF-2.0 & (MIT | Apache-2.0) & (Unlicen
 # kiln-agent links only libc, std and its crates
 LICENSE:kiln-agent = "GPL-3.0-only & (MIT | Apache-2.0) & MIT & Apache-2.0-with-LLVM-exception"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464 \
-                    file://THIRD-PARTY.md;md5=dcd36772855f6651fbdd3819ef902c2e"
+                    file://THIRD-PARTY.md;md5=f5c27c55250e82c17dca92d256a5952e"
 
-# buildroot/package/kiln-host/kiln-host.mk and kiln-agent.mk (Kiln 0871c226):
-# the same commit for both, the export of Kiln OS's bleeding-edge f6d0c2e2.
+# buildroot/package/kiln-host/kiln-host.mk and kiln-agent.mk (Kiln v1.3.1-rc2):
+# the same commit for both, the export of Kiln OS's bleeding-edge 751bc479.
 # To update: the new commit here (both programs), then
 # `bitbake -c update_crates kiln-host` for kiln-host-crates.inc.
 PV = "0.1.0+git"
@@ -30,10 +30,11 @@ PV = "0.1.0+git"
 # ac8bde68) failed do_packagedata with version-going-backwards, for every
 # package of this recipe, kiln-agent included. PE 1 puts every version
 # from 9631bcf8 on above those built before it (as PE:pn-openssl in
-# kiln.conf); a later lower hash needs PE raised again
-PE = "1"
-SRC_URI = "git://github.com/djvalic/kiln-host.git;protocol=https;branch=main"
-SRCREV = "9631bcf8ceb022d2f9b2dff05b539bf3b7ce42ee"
+# kiln.conf), PE 2 those from 065527cd on; a later lower hash needs PE
+# raised again
+PE = "2"
+SRC_URI = "git://github.com/kilnos-labs/kiln-host.git;protocol=https;branch=main"
+SRCREV = "065527cdbe4e38e5d7ffefd2904ee3314b257f85"
 
 require ${BPN}-crates.inc
 
