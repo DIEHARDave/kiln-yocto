@@ -3,12 +3,15 @@
 # (or Kiln's builder's bash pid 1) does: kiln-testbuild's pid 1 is
 # "sleep infinity", which leaves exited orphans as zombies. Exit: the
 # command's status.
-import ctypes, os, sys
+import ctypes, os, signal, sys
 PR_SET_CHILD_SUBREAPER = 36
 if ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
     sys.exit("reaper: prctl failed")
 pid = os.fork()
 if pid == 0:
+    # Python ignores SIGPIPE and the command would inherit that: "tail | head"
+    # then prints "Broken pipe" into what a test compares
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[1], sys.argv[1:])
 rc = 1
 while True:
