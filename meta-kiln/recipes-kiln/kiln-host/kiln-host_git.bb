@@ -20,8 +20,8 @@ LICENSE:kiln-agent = "GPL-3.0-only & (MIT | Apache-2.0) & MIT & Apache-2.0-with-
 LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464 \
                     file://THIRD-PARTY.md;md5=f5c27c55250e82c17dca92d256a5952e"
 
-# buildroot/package/kiln-host/kiln-host.mk and kiln-agent.mk (Kiln v1.3.1-rc4):
-# the same commit for both, the export of Kiln OS's bleeding-edge bdec2d0d.
+# buildroot/package/kiln-host/kiln-host.mk and kiln-agent.mk (Kiln v1.3.1-rc5):
+# the same commit for both, the export of Kiln OS's bleeding-edge e7ced9cc.
 # To update: the new commit here (both programs), then
 # `bitbake -c update_crates kiln-host` for kiln-host-crates.inc.
 PV = "0.1.0+git"
@@ -30,11 +30,11 @@ PV = "0.1.0+git"
 # ac8bde68) failed do_packagedata with version-going-backwards, for every
 # package of this recipe, kiln-agent included. PE 1 puts every version
 # from 9631bcf8 on above those built before it (as PE:pn-openssl in
-# kiln.conf), PE 2 those from 065527cd on; a later lower hash needs PE
-# raised again
-PE = "2"
+# kiln.conf), PE 2 those from 065527cd on, PE 3 those from d254710c on; a
+# later lower hash needs PE raised again
+PE = "3"
 SRC_URI = "git://github.com/kilnos-labs/kiln-host.git;protocol=https;branch=main"
-SRCREV = "f12a7a47fc33e3aad78eefc9a338588e2940b0c3"
+SRCREV = "d254710cf30485b85a356cf294b7e67699a44254"
 
 require ${BPN}-crates.inc
 
