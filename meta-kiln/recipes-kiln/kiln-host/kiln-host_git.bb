@@ -35,7 +35,7 @@ PV = "0.1.0+git"
 # later lower hash needs PE raised again
 PE = "4"
 SRC_URI = "git://github.com/kilnos-labs/kiln-host.git;protocol=https;branch=main"
-SRCREV = "36aa69cbb01615b20bcad30cee74754ea5747c80"
+SRCREV = "a6de3ae5364190f541dc9486011117ed32746c8e"
 
 require ${BPN}-crates.inc
 
